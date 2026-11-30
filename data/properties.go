@@ -16,9 +16,11 @@ const (
 	PlaytimeMinutesProperty      = "playtime-minutes"
 	TotalPlaytimeMinutesProperty = "total-playtime-minutes"
 
-	LaunchOptionsExeProperty = "launch-options-exe"
-	LaunchOptionsArgProperty = "launch-options-arg"
-	LaunchOptionsEnvProperty = "launch-options-env"
+	LaunchOptionsExeProperty             = "launch-options-exe"
+	LaunchOptionsWrapperProperty         = "launch-options-wrapper"
+	LaunchOptionsEgsAuthPasswordProperty = "launch-options-egs-auth-password"
+	LaunchOptionsArgProperty             = "launch-options-arg"
+	LaunchOptionsEnvProperty             = "launch-options-env"
 
 	WineBinariesVersionsProperty = "wine-binaries-versions"
 )
@@ -66,6 +68,8 @@ func AllProperties() []string {
 			PlaytimeMinutesProperty,
 			TotalPlaytimeMinutesProperty,
 			LaunchOptionsExeProperty,
+			LaunchOptionsWrapperProperty,
+			LaunchOptionsEgsAuthPasswordProperty,
 			LaunchOptionsArgProperty,
 			LaunchOptionsEnvProperty,
 			WineBinariesVersionsProperty,

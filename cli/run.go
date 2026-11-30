@@ -30,6 +30,7 @@ type execTask struct {
 	prefix             string
 	task               string
 	defaultLauncher    bool
+	egsAuthPassword    bool
 	verbose            bool
 }
 
@@ -61,6 +62,7 @@ func RunHandler(u *url.URL) error {
 		verbose:         q.Has(vangogh_integration.UrlVerboseParameter),
 		task:            q.Get(vangogh_integration.UrlTaskParameter),
 		defaultLauncher: q.Has(vangogh_integration.UrlDefaultLauncherParameter),
+		egsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
 	}
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
@@ -433,15 +435,32 @@ func osApplyLaunchOptions(id string, ii *InstallInfo, et *execTask, rdx redux.Re
 
 	appOsLangCode := data.AppOsLangCode(id, ii.OperatingSystem, ii.LangCode)
 
+	if wrapper, ok := rdx.GetLastVal(data.LaunchOptionsWrapperProperty, appOsLangCode); ok && wrapper != "" {
+		et.wrapper = wrapper
+	}
+
 	if exe, ok := rdx.GetLastVal(data.LaunchOptionsExeProperty, appOsLangCode); ok && exe != "" {
 		et.exe = exe
 	}
 
-	if args, ok := rdx.GetAllValues(data.LaunchOptionsArgProperty, appOsLangCode); ok && len(args) > 0 {
+	if args, ok := rdx.GetAllValues(data.LaunchOptionsArgProperty, appOsLangCode); ok {
 		et.args = append(et.args, args...)
 	}
 
-	if env, ok := rdx.GetAllValues(data.LaunchOptionsEnvProperty, appOsLangCode); ok && len(env) > 0 {
+	requiresEap := et.egsAuthPassword
+	if eap, ok := rdx.GetLastVal(data.LaunchOptionsEgsAuthPasswordProperty, appOsLangCode); ok && eap == vangogh_integration.TrueValue {
+		requiresEap = true
+	}
+
+	if requiresEap {
+		if egsAuthPassword, err := egsAuthPassword(); err == nil {
+			et.args = append(et.args, egsAuthPasswordArgPfx+egsAuthPassword)
+		} else {
+			return err
+		}
+	}
+
+	if env, ok := rdx.GetAllValues(data.LaunchOptionsEnvProperty, appOsLangCode); ok {
 		et.env = append(et.env, env...)
 	}
 

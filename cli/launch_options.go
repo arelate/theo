@@ -38,7 +38,9 @@ func LaunchOptionsHandler(u *url.URL) error {
 	})
 
 	et := new(execTask{
-		exe: q.Get(vangogh_integration.UrlExeParameter),
+		exe:             q.Get(vangogh_integration.UrlExeParameter),
+		wrapper:         q.Get(vangogh_integration.UrlWrapperParameter),
+		egsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
 	})
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
@@ -78,6 +80,14 @@ func LaunchOptions(id string, request *InstallInfo, et *execTask, reset bool) er
 			return err
 		}
 
+		if err = rdx.CutKeys(data.LaunchOptionsWrapperProperty, appOsLangCode); err != nil {
+			return err
+		}
+
+		if err = rdx.CutKeys(data.LaunchOptionsEgsAuthPasswordProperty, appOsLangCode); err != nil {
+			return err
+		}
+
 		if err = rdx.CutKeys(data.LaunchOptionsArgProperty, appOsLangCode); err != nil {
 			return err
 		}
@@ -92,6 +102,18 @@ func LaunchOptions(id string, request *InstallInfo, et *execTask, reset bool) er
 			return err
 		}
 		if err = rdx.ReplaceValues(data.LaunchOptionsExeProperty, appOsLangCode, et.exe); err != nil {
+			return err
+		}
+	}
+
+	if et.wrapper != "" {
+		if err = rdx.ReplaceValues(data.LaunchOptionsWrapperProperty, appOsLangCode, et.wrapper); err != nil {
+			return err
+		}
+	}
+
+	if et.egsAuthPassword {
+		if err = rdx.ReplaceValues(data.LaunchOptionsEgsAuthPasswordProperty, appOsLangCode, vangogh_integration.TrueValue); err != nil {
 			return err
 		}
 	}

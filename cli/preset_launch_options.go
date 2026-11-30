@@ -16,7 +16,6 @@ const (
 	defaulEpicUsername   = "epicusername"
 	defaultEpicUserId    = "epicuserid"
 	defaultEpicSandboxId = "epicsandboxid"
-	defaultAuthPassword  = "AUTH_PASSWORD"
 )
 
 func PresetLaunchOptionsHandler(u *url.URL) error {
@@ -28,7 +27,6 @@ func PresetLaunchOptionsHandler(u *url.URL) error {
 	ii := new(InstallInfo{
 		OperatingSystem: vangogh_integration.ParseOperatingSystem(q.Get(vangogh_integration.UrlOperatingSystemParameter)),
 		LangCode:        q.Get(vangogh_integration.UrlLanguageCodeParameter),
-		EgsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
 	})
 
 	rdx, err := redux.NewWriter(vangogh_integration.AbsReduxDir(), data.AllProperties()...)
@@ -52,8 +50,6 @@ func PresetLaunchOptions(id string, request *InstallInfo, rdx redux.Writeable) e
 		return err
 	}
 
-	ii.EgsAuthPassword = request.EgsAuthPassword
-
 	originData, err := originGetData(id, ii, rdx, false)
 	if err != nil {
 		return err
@@ -74,13 +70,20 @@ func PresetLaunchOptions(id string, request *InstallInfo, rdx redux.Writeable) e
 	case "3035120":
 		// Is This Seat Taken?
 		return fixSteamAppId(id, ii, rdx, false)
+	case "Heather":
+		// Red Dead Redemption 2
+		// TODO: Ensure wrapper is actually present in the game installation folder
+		// https://github.com/BananaWorks07/heroic-epic-integration
+		et.wrapper = "EpicGamesLauncher.exe"
+		et.egsAuthPassword = true
+		return presetEpicStandaloneMode(id, ii, et)
 	default:
 		// do nothing
 	}
 
 	switch ii.Origin {
 	case data.EpicGamesOrigin:
-		return presetEpicStandaloneMode(id, ii)
+		return presetEpicStandaloneMode(id, ii, et)
 	default:
 		// do nothing
 	}
@@ -104,16 +107,20 @@ func presetBaldursGate3Exe(id string, ii *InstallInfo, et *execTask) error {
 	return LaunchOptions(id, ii, et, false)
 }
 
-func presetEpicPortalArg(appName string, ii *InstallInfo) error {
-	return LaunchOptions(appName, ii, new(execTask{args: []string{"-EpicPortal"}}), false)
-}
+func presetEpicStandaloneMode(appName string, ii *InstallInfo, et *execTask) error {
 
-func presetEpicStandaloneMode(appName string, ii *InstallInfo) error {
+	args := []string{
+		"-epicapp=" + appName,
+		"-AUTH_LOGIN=unused",
+		"-AUTH_TYPE=exchangecode",
+		"-epicenv=Prod",
+		"-EpicPortal",
+		"-epiclocale=en",
+	}
 
 	epicUsername := defaulEpicUsername
 	epicUserId := defaultEpicUserId
 	epicSandboxId := defaultEpicSandboxId
-	epicAuthPassword := defaultAuthPassword
 
 	client, err := egs_integration.GetClient()
 	if err != nil {
@@ -128,6 +135,10 @@ func presetEpicStandaloneMode(appName string, ii *InstallInfo) error {
 	epicUsername = ptr.DisplayName
 	epicUserId = ptr.AccountId
 
+	args = append(args,
+		"-epicusername="+epicUsername,
+		"-epicuserid="+epicUserId)
+
 	gameAssets, err := egs_integration.ReadLocalGameAssets(ii.OperatingSystem)
 	if err != nil {
 		return err
@@ -140,25 +151,9 @@ func presetEpicStandaloneMode(appName string, ii *InstallInfo) error {
 		}
 	}
 
-	if ii.EgsAuthPassword {
-		et, err := egs_integration.ExchangeToken(ptr.AccessToken, client)
-		if err != nil {
-			return err
-		}
+	args = append(args, "-epicsandboxid="+epicSandboxId)
 
-		epicAuthPassword = et.Code
-	}
+	et.args = append(et.args, args...)
 
-	return LaunchOptions(appName, ii, new(execTask{args: []string{
-		"-AUTH_LOGIN=unused",
-		"-AUTH_TYPE=exchangecode",
-		"-AUTH_PASSWORD=" + epicAuthPassword,
-		"-epicapp=" + appName,
-		"-epicenv=Prod",
-		"-EpicPortal",
-		"-epicusername=" + epicUsername,
-		"-epicuserid=" + epicUserId,
-		"-epiclocale=en",
-		"-epicsandboxid=" + epicSandboxId,
-	}}), false)
+	return LaunchOptions(appName, ii, et, false)
 }

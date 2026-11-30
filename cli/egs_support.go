@@ -21,6 +21,8 @@ import (
 	"github.com/boggydigital/redux"
 )
 
+const egsAuthPasswordArgPfx = "-AUTH_PASSWORD="
+
 func egsRemoveChunks(appName string, operatingSystem vangogh_integration.OperatingSystem, originData *data.OriginData) error {
 
 	erca := nod.NewProgress(" removing EGS chunks...")
@@ -437,6 +439,10 @@ func egsDownloadChunks(appName string, ii *InstallInfo, originData *data.OriginD
 
 func egsGetExecTask(appName string, ii *InstallInfo, originData *data.OriginData, rdx redux.Writeable, et *execTask) (*execTask, error) {
 
+	if err := rdx.MustHave(data.LaunchOptionsArgProperty); err != nil {
+		return nil, err
+	}
+
 	installedPath, err := originOsInstalledPath(appName, ii, rdx)
 	if err != nil {
 		return nil, err
@@ -458,4 +464,24 @@ func egsGetExecTask(appName string, ii *InstallInfo, originData *data.OriginData
 	et.workDir = filepath.Join(installedPath, launchDir)
 
 	return et, nil
+}
+
+func egsAuthPassword() (string, error) {
+
+	client, err := egs_integration.GetClient()
+	if err != nil {
+		return "", err
+	}
+
+	ptr, err := egs_integration.VerifyToken(client)
+	if err != nil {
+		return "", err
+	}
+
+	exchangeToken, err := egs_integration.ExchangeToken(ptr.AccessToken, client)
+	if err != nil {
+		return "", err
+	}
+
+	return exchangeToken.Code, nil
 }

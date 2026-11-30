@@ -51,7 +51,6 @@ install
     optional-dlc&
     no-dlcs
     no-preset-launch-options
-    egs-auth-password
     no-steam-shortcut
     no-validation
     no-innoextract
@@ -63,9 +62,11 @@ launch-options
     id^*
     os={operating-systems^}
     lang-code={language-codes^}
+    wrapper
     exe
     arg&
     env&
+    egs-auth-password
     reset
 
 list
@@ -99,7 +100,6 @@ preset-launch-options
     id^*
     os={operating-systems^}
     lang-code={language-codes^}
-    egs-auth-password
 
 remove-downloads
     id^*
@@ -119,6 +119,7 @@ run
     os={operating-systems^}
     lang-code={language-codes^}
     wrapper
+    egs-auth-password
     env&
     arg&
     task
