@@ -34,10 +34,14 @@ github.com/boggydigital/dolo v0.2.26 h1:7bnfqycJST49AzXBgxdWDiaogFrR0PpVtpJLerB7
 github.com/boggydigital/dolo v0.2.26/go.mod h1:ddmTI4n9aCXjPBDSaJIuM99HGXp6cW0G9SufbiNWIuQ=
 github.com/boggydigital/kevlar v0.6.13 h1:Xl4shLJVbxd/jRBktJFrqtm/J+I863yBfGy79heRkOI=
 github.com/boggydigital/kevlar v0.6.13/go.mod h1:qGQojbgP9+XY2gy6rkBMtiRf2OqxE0M7TcXFofCFM60=
+github.com/boggydigital/kevlar v0.7.2 h1:VsdLtTU/pEIDlOfPYiXS9NeIwrR5x49uaLRNtGGmDsQ=
+github.com/boggydigital/kevlar v0.7.2/go.mod h1:IJYNebJBLHS+3G5kIg/zSvWJrKBdk4GpRV0+yDiLsUI=
 github.com/boggydigital/nod v0.1.30 h1:/u3FE04mfH5ka1VqoS6uutTmbYbvUaEHyDDJk96uB+k=
 github.com/boggydigital/nod v0.1.30/go.mod h1:bzsGsnXacX7YmctBeqpY0oEQeT1KHqcSNpBhLNbKhfA=
 github.com/boggydigital/redux v0.1.12 h1:NCZTKt1POxW1Fh9JWtneCFOOnfGtX0huMpgmNeuPnXU=
 github.com/boggydigital/redux v0.1.12/go.mod h1:5TkhPsjyEaYQp0+NW2xfVnHfaFQY5HRhoqLZCFU5Lt0=
+github.com/boggydigital/redux v0.1.14 h1:0YpH3C9S8Eca7vHzZewsdOV8a7fQPZO1NmC//hnlul4=
+github.com/boggydigital/redux v0.1.14/go.mod h1:ufMBDn71wANJ1a+tiV0itayU+voTNwQgrLQ93huMneU=
 github.com/boggydigital/testo v0.1.8 h1:NKuKLpWKn8gG3dYq8xNrFYHimxoCTdzLOs242q6jeQo=
 github.com/boggydigital/testo v0.1.8/go.mod h1:8JTO6UKeQPsHS82vbCH/3NLDfewmr/84vVQ6rNLdCas=
 github.com/boggydigital/wits v0.2.3 h1:Z0eB+QlIA18fJmblyV6ZJQ/swPYSFhOxfgMXOQz4/c8=
