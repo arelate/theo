@@ -29,7 +29,8 @@ type execTask struct {
 	steamProtonRuntime string
 	prefix             string
 	task               string
-	steamRuntime       bool
+	steamRuntime       string
+	noSteamRuntime     bool
 	defaultLauncher    bool
 	egsAuthPassword    bool
 	verbose            bool
@@ -64,7 +65,12 @@ func RunHandler(u *url.URL) error {
 		task:            q.Get(vangogh_integration.UrlTaskParameter),
 		defaultLauncher: q.Has(vangogh_integration.UrlDefaultLauncherParameter),
 		egsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
-		steamRuntime:    q.Has("steam-runtime"),
+		steamRuntime:    q.Get("steam-runtime"),
+		noSteamRuntime:  q.Has("no-steam-runtime"),
+	}
+
+	if et.steamRuntime == "true" {
+		et.steamRuntime = defaultSteamRuntime
 	}
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
@@ -126,7 +132,11 @@ func Run(id string, request *InstallInfo, et *execTask) error {
 		return err
 	}
 
-	if et.steamRuntime && ii.Origin != data.SteamOrigin {
+	if et.steamRuntime != "" && et.noSteamRuntime {
+		return errors.New("steam-runtime and no-steam-runtime cannot be used together")
+	}
+
+	if et.steamRuntime != "" && ii.Origin != data.SteamOrigin {
 		return errors.New("steam-runtime is only supported for Steam origin games")
 	}
 
@@ -154,7 +164,7 @@ func Run(id string, request *InstallInfo, et *execTask) error {
 		return err
 	}
 
-	if err = osExec(id, ii.OperatingSystem, et, rdx); err != nil {
+	if err = osExec(id, ii, et, rdx); err != nil {
 		return err
 	}
 
@@ -404,28 +414,35 @@ func osExecTaskDefaultLauncher(absDefaultLauncherPath string, operatingSystem va
 	return et, nil
 }
 
-func osExec(id string, operatingSystem vangogh_integration.OperatingSystem, et *execTask, rdx redux.Readable) error {
+func osExec(id string, ii *InstallInfo, et *execTask, rdx redux.Readable) error {
 
-	switch operatingSystem {
+	switch ii.OperatingSystem {
 	case vangogh_integration.MacOS:
-		fallthrough
-	case vangogh_integration.Linux:
 		return nixRunExecTask(et)
+	case vangogh_integration.Linux:
+		switch et.steamRuntime {
+		case "":
+			return nixRunExecTask(et)
+		default:
+			return linuxSteamRuntimeNativeExecTask(id, ii, rdx, et)
+		}
 	case vangogh_integration.Windows:
 		currentOs := vangogh_integration.CurrentOs()
 		switch currentOs {
 		case vangogh_integration.MacOS:
 			return macOsWineExecTask(id, et)
 		case vangogh_integration.Linux:
-			if et.steamRuntime {
-				return linuxSteamRuntimeExecTask(id, operatingSystem, rdx, et)
+			switch et.steamRuntime {
+			case "":
+				return linuxProtonExecTask(id, et)
+			default:
+				return linuxSteamRuntimeExecTask(id, ii.OperatingSystem, rdx, et)
 			}
-			return linuxProtonExecTask(id, et)
 		default:
 			return currentOs.ErrUnsupported()
 		}
 	default:
-		return operatingSystem.ErrUnsupported()
+		return ii.OperatingSystem.ErrUnsupported()
 	}
 }
 

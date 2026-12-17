@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -22,13 +22,55 @@ import (
 	"github.com/boggydigital/redux"
 )
 
-// SteamRT 4 (SteamLinuxRuntime_4) is the only runtime this path supports (atm).
-// Defaults to Steam Deck / SteamOS paths.
-const (
-	steamRuntime4AppId     = "4183110"
-	steamRuntime4Name      = "SteamLinuxRuntime_4"
-	steamRuntimeEntrypoint = "_v2-entry-point"
-)
+// SteamRT runtimes this path supports (atm). Defaults to Steam Deck / SteamOS paths.
+const defaultSteamRuntime = "4"
+
+// steamRuntimeAppIds maps the CLI flag value to the runtime app id.
+// Version 1 (scout) is not supported — it maps to version 2 (soldier).
+var steamRuntimeAppIds = map[string]string{
+	"1": "1391110",
+	"2": "1391110",
+	"3": "1628350",
+	"4": "4183110",
+}
+
+// steamRuntimeDirNames maps the CLI flag value to the runtime directory name.
+var steamRuntimeDirNames = map[string]string{
+	"1": "SteamLinuxRuntime_soldier",
+	"2": "SteamLinuxRuntime_soldier",
+	"3": "SteamLinuxRuntime_sniper",
+	"4": "SteamLinuxRuntime_4",
+}
+
+// steamRuntimeResolve maps the CLI flag value to the resolved runtime's app id and directory name.
+func steamRuntimeResolve(version string) (appId, dirName string, err error) {
+	appId, ok := steamRuntimeAppIds[version]
+	if !ok {
+		return "", "", fmt.Errorf("unknown steam runtime version %q (expected 1, 2, 3 or 4)", version)
+	}
+	return appId, steamRuntimeDirNames[version], nil
+}
+
+// steamRuntimeRuntimeDir returns the runtime directory at the Steam root and verifies it exists.
+func steamRuntimeRuntimeDir(absSteamRoot, dirName string) (string, error) {
+	// The runtime must be present in the Steam installation
+	absRuntimeDir := filepath.Join(absSteamRoot, "steamapps", "common", dirName)
+	if _, err := os.Stat(absRuntimeDir); err != nil {
+		return "", fmt.Errorf("SteamRT runtime not found at %s: %w", absRuntimeDir, err)
+	}
+	return absRuntimeDir, nil
+}
+
+// steamRuntimeEntrypoint returns the runtime entry point at the given runtime
+// directory and verifies it exists.
+func steamRuntimeEntrypoint(absRuntimeDir string) (string, error) {
+	// SteamRT entry point
+	absRuntimeEntryPoint := filepath.Join(absRuntimeDir, "_v2-entry-point")
+	if _, err := os.Stat(absRuntimeEntryPoint); err != nil {
+		return "", fmt.Errorf("SteamRT is missing _v2-entry-point at %s: %w", absRuntimeEntryPoint, err)
+	}
+	return absRuntimeEntryPoint, nil
+}
 
 // SteamRT launch:
 //
@@ -49,18 +91,23 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	if err != nil {
 		return err
 	}
-
 	absSteamRoot := filepath.Join(udhd, "Steam")
 
-	// SteamRT 4 must be present in the Steam installation
-	absRuntimeDir := filepath.Join(absSteamRoot, "steamapps", "common", steamRuntime4Name)
-	if _, err = os.Stat(absRuntimeDir); err != nil {
-		return fmt.Errorf("SteamRT 4 not found at %s: %w", absRuntimeDir, err)
+	// Resolve the requested runtime version
+	appId, dirName, err := steamRuntimeResolve(et.steamRuntime)
+	if err != nil {
+		return err
 	}
 
-	absRuntimeEntryPoint := filepath.Join(absRuntimeDir, steamRuntimeEntrypoint)
-	if _, err = os.Stat(absRuntimeEntryPoint); err != nil {
-		return fmt.Errorf("SteamRT 4 is missing _v2-entry-point at %s: %w", absRuntimeEntryPoint, err)
+	// The runtime must be present in the Steam installation
+	absRuntimeDir, err := steamRuntimeRuntimeDir(absSteamRoot, dirName)
+	if err != nil {
+		return err
+	}
+
+	absRuntimeEntryPoint, err := steamRuntimeEntrypoint(absRuntimeDir)
+	if err != nil {
+		return err
 	}
 
 	// Proton, same resolution as the normal Proton path
@@ -79,8 +126,8 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 		return err
 	}
 
-	// Proton must require SteamRT 4 (require_tool_appid)
-	if err = linuxValidateProtonToolManifest(absProtonPath); err != nil {
+	// Proton must require the same runtime as the game (require_tool_appid)
+	if err = linuxValidateProtonToolManifest(absProtonPath, appId); err != nil {
 		return err
 	}
 
@@ -112,7 +159,7 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	absWineLogPath := filepath.Join(
 		camino.GetAbs(vangogh_integration.Logs),
 		fmt.Sprintf("wine_%s.log", id))
-	if err = os.MkdirAll(filepath.Join(udhd, "logs"), camino.DefaultFileMode); err != nil {
+	if err = os.MkdirAll(filepath.Dir(absWineLogPath), camino.DefaultFileMode); err != nil {
 		return err
 	}
 
@@ -131,8 +178,8 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 
 	// Compose the game environment into a map: identity and compat paths, the
 	// driver shader cache (process values win), Wine, then the launch options
-	// env and proton options (later wins), like Aurelia's user_launch_options.
-	// et.env is the existing execTask transport for the launch options env.
+	// env and proton options (later wins).et.env is the existing execTask
+	// transport for the launch options env.
 	envAssignments := map[string]string{
 		"SteamAppId":                       id,
 		"SteamGameId":                      id,
@@ -154,7 +201,7 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 		envAssignments["WINEPREFIX"] = et.prefix
 		envAssignments["STEAM_COMPAT_DATA_PATH"] = et.prefix
 	}
-	// Driver shader cache (as Aurelia's precache stage sets them); process values win
+	// Driver shader cache, process values win
 	shaderCacheEnv := map[string]string{
 		"__GL_SHADER_DISK_CACHE":              "1",
 		"__GL_SHADER_DISK_CACHE_PATH":         filepath.Join(absShaderCacheDir, "nvidiav1"),
@@ -235,6 +282,116 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	return cmd.Run()
 }
 
+// linuxSteamRuntimeNativeExecTask runs a native Linux game through the SteamRT container:
+//
+//	<RT>/_v2-entry-point --verb=waitforexitandrun -- <exe> [args...]
+//
+// the game process blocks until it exits.
+func linuxSteamRuntimeNativeExecTask(id string, ii *InstallInfo, rdx redux.Readable, et *execTask) error {
+
+	srra := nod.Begin(" running %s with SteamRT, please wait...", et.title)
+	defer srra.Done()
+
+	if et.exe == "" {
+		return errors.New("steam runtime launch requires a game exe")
+	}
+
+	// Steam root: ~/.local/share/Steam
+	udhd, err := vangogh_integration.UserDataHomeDir()
+	if err != nil {
+		return err
+	}
+	absSteamRoot := filepath.Join(udhd, "Steam")
+
+	// Resolve the requested runtime version
+	_, dirName, err := steamRuntimeResolve(et.steamRuntime)
+	if err != nil {
+		return err
+	}
+
+	// The runtime must be present in the Steam installation
+	absRuntimeDir, err := steamRuntimeRuntimeDir(absSteamRoot, dirName)
+	if err != nil {
+		return err
+	}
+
+	absRuntimeEntryPoint, err := steamRuntimeEntrypoint(absRuntimeDir)
+	if err != nil {
+		return err
+	}
+
+	// The app's install dir, STEAM_COMPAT_INSTALL_PATH (best-effort)
+	absInstallDir, err := originOsInstalledPath(id, ii, rdx)
+	if err != nil {
+		fmt.Printf(" warning: could not locate the install dir (%v), launching without it\n", err)
+		absInstallDir = ""
+	}
+
+	// Wrapper: the game exe is passed to the wrapper as its first argument
+	gameExe := et.exe
+	if et.wrapper != "" {
+		et.exe = et.wrapper
+		et.args = append([]string{gameExe}, et.args...)
+	}
+
+	// Compose the game environment into a map: Steam compat paths,
+	// then the launch options env (later wins). et.env is the existing
+	// execTask transport for the launch options env.
+	envAssignments := map[string]string{
+		"SteamAppId":                       id,
+		"STEAM_COMPAT_APP_ID":              id,
+		"STEAM_COMPAT_CLIENT_INSTALL_PATH": absSteamRoot,
+		"STEAM_COMPAT_TOOL_PATHS":          absRuntimeDir,
+		"STEAM_COMPAT_LIBRARY_PATHS":       filepath.Join(absSteamRoot, "steamapps"),
+	}
+	if absInstallDir != "" {
+		envAssignments["STEAM_COMPAT_INSTALL_PATH"] = absInstallDir
+	}
+	// Launch options env (wins over the defaults)
+	for _, kv := range et.env {
+		if key, value, ok := strings.Cut(kv, "="); ok {
+			envAssignments[key] = value
+		}
+	}
+
+	env := steamRuntimeEnv(envAssignments)
+
+	if et.verbose {
+		if et.wrapper != "" {
+			pea := nod.Begin(" wrapper:")
+			pea.EndWithResult(et.wrapper)
+		}
+		pea := nod.Begin(" exe:")
+		pea.EndWithResult(gameExe)
+		if len(et.args) > 0 {
+			paa := nod.Begin(" arg:")
+			paa.EndWithResult(strings.Join(et.args, " "))
+		}
+		if len(envAssignments) > 0 {
+			pea = nod.Begin(" env:")
+			pea.EndWithResult(strings.Join(encodeEnv(envAssignments), " "))
+		}
+	}
+
+	args := []string{"--verb=waitforexitandrun", "--", et.exe}
+	args = append(args, et.args...)
+
+	cmd := exec.Command(absRuntimeEntryPoint, args...)
+
+	if et.workDir != "" {
+		cmd.Dir = et.workDir
+	}
+
+	cmd.Env = encodeEnv(env)
+
+	if et.verbose {
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+	}
+
+	return cmd.Run()
+}
+
 func linuxProtonBinaryPath(absProtonPath string) (string, error) {
 
 	if _, err := os.Stat(filepath.Join(absProtonPath, "proton")); err != nil {
@@ -244,7 +401,7 @@ func linuxProtonBinaryPath(absProtonPath string) (string, error) {
 	return absProtonPath, nil
 }
 
-func linuxValidateProtonToolManifest(absProtonPath string) error {
+func linuxValidateProtonToolManifest(absProtonPath, expectedAppId string) error {
 
 	var absToolManifestPath string
 	for _, fn := range []string{"toolmanifest.vdf", "toolmanifest_x86_64.vdf"} {
@@ -275,11 +432,11 @@ func linuxValidateProtonToolManifest(absProtonPath string) error {
 		return errors.New("require_tool_appid not found in " + absToolManifestPath)
 	}
 
-	if requireToolAppId != steamRuntime4AppId {
-		return fmt.Errorf("unknown require_tool_appid %s in %s (expected %s for SteamRT 4)",
+	if requireToolAppId != expectedAppId {
+		return fmt.Errorf("unknown require_tool_appid %s in %s (expected %s)",
 			requireToolAppId,
 			absToolManifestPath,
-			steamRuntime4AppId)
+			expectedAppId)
 	}
 
 	return nil
@@ -489,15 +646,16 @@ func fileStamp(path string) string {
 
 func steamRuntimeShaderUpToDate(absShaderCacheDir, fingerprint string) bool {
 
-	raw, err := os.ReadFile(filepath.Join(absShaderCacheDir, "fozpipelinesv6", "theo_replay.json"))
+	f, err := os.Open(filepath.Join(absShaderCacheDir, "fozpipelinesv6", "theo_replay.json"))
 	if err != nil {
 		return false
 	}
+	defer f.Close()
 
 	var marker struct {
 		Fingerprint string `json:"fingerprint"`
 	}
-	if err := json.Unmarshal(raw, &marker); err != nil {
+	if err := json.UnmarshalRead(f, &marker); err != nil {
 		return false
 	}
 
@@ -511,12 +669,13 @@ func steamRuntimeWriteShaderMarker(absShaderCacheDir, fingerprint string) error 
 		return err
 	}
 
-	body, err := json.Marshal(map[string]string{"fingerprint": fingerprint})
+	f, err := os.OpenFile(filepath.Join(foz, "theo_replay.json"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
+	defer f.Close()
 
-	return os.WriteFile(filepath.Join(foz, "theo_replay.json"), body, 0644)
+	return json.MarshalWrite(f, map[string]string{"fingerprint": fingerprint})
 }
 
 func isFile(path string) bool {

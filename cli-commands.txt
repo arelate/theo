@@ -128,7 +128,8 @@ run
     proton-runtime={proton-runtimes}
     steam-proton-runtime={steam-proton-runtimes}
     proton-option&={proton-options}
-    steam-runtime
+    steam-runtime=1,2,3,4
+    no-steam-runtime
     no-fix
     verbose
     force

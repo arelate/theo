@@ -296,6 +296,56 @@ func steamAppInfoTimeUpdated(steamAppId string, appInfoKv steam_vdf.ValveDataFil
 	return time.Time{}, nil
 }
 
+// steamAppInfoRecommendedRuntime returns the recommended runtime for the game,
+// e.g. "proton-stable". Returns "" when the appinfo doesn't recommend one.
+func steamAppInfoRecommendedRuntime(steamAppId string, appInfoKv steam_vdf.ValveDataFile) string {
+	if recommended, ok := appInfoKv.Val(steamAppId, "common", "steam_deck_compatibility", "configuration", "recommended_runtime"); ok {
+		return recommended
+	}
+	return ""
+}
+
+// steamAppInfoLinuxRuntime returns the SteamRT version ("1".."4") the appinfo's
+// app_mappings maps this game's native Linux build to, e.g. "3" for
+// SteamLinuxRuntime_sniper. Returns "" when the game has no Linux app_mappings
+// (a native Linux game that launches on the host).
+func steamAppInfoLinuxRuntime(steamAppId string, appInfoKv steam_vdf.ValveDataFile) string {
+	appMappingsKv, err := appInfoKv.At(steamAppId, "config", "app_mappings")
+	if err != nil {
+		return ""
+	}
+	for _, mappingKv := range appMappingsKv.Values {
+		platform, ok := mappingKv.Values.Val("platform")
+		if !ok || !strings.EqualFold(strings.TrimSpace(platform), "linux") {
+			continue
+		}
+		tool, ok := mappingKv.Values.Val("tool")
+		if !ok {
+			continue
+		}
+		return steamAppInfoRuntimeFromTool(tool)
+	}
+	return ""
+}
+
+// steamAppInfoRuntimeFromTool maps a Steam tool name to a SteamRT version.
+// Unknown or host-run tools return "".
+func steamAppInfoRuntimeFromTool(tool string) string {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "native", "scout", "steamlinuxruntime", "steamlinuxruntime_scout":
+		return "1"
+	case "soldier", "steamlinuxruntime_soldier":
+		return "2"
+	case "sniper", "steamlinuxruntime_sniper":
+		return "3"
+	case "steamrt4", "steamrt4-any", "steamlinuxruntime_4":
+		return "4"
+	case "legacysteamruntime", "legacy_steam_runtime", "scout_legacy":
+		return ""
+	}
+	return ""
+}
+
 func steamAppInfoSize(steamAppId string, operatingSystem vangogh_integration.OperatingSystem, appInfoKv steam_vdf.ValveDataFile) (int64, error) {
 
 	depotsKv, err := appInfoKv.At(steamAppId, "depots")
@@ -448,6 +498,16 @@ func steamGetExecTask(steamAppId string, ii *InstallInfo, originData *data.Origi
 	et.clearArgs = cli.clearArgs
 	if cli.workDir != "" {
 		et.workDir = cli.workDir
+	}
+
+	// Native Linux games auto-resolve their SteamRT runtime from the appinfo's
+	// app_mappings — Steam maps these games to SteamRT even when the compatibility
+	// section says "native". An explicit -steam-runtime flag wins; -no-steam-runtime
+	// disables SteamRT entirely.
+	if cli.noSteamRuntime {
+		et.steamRuntime = ""
+	} else if ii.OperatingSystem == vangogh_integration.Linux && cli.steamRuntime == "" {
+		et.steamRuntime = steamAppInfoLinuxRuntime(steamAppId, originData.AppInfoKv)
 	}
 
 	return et, nil

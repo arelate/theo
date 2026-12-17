@@ -106,6 +106,15 @@ func originGetData(id string, ii *InstallInfo, rdx redux.Writeable, force bool) 
 		if originData.AppInfoKv, err = steamGetAppInfoKv(id, rdx, force); err != nil {
 			return nil, err
 		}
+
+		// Like Steam Deck, launch proton-recommended games via Proton (Windows)
+		// instead of their native Linux build. Only applies when the OS wasn't
+		// explicitly requested — an explicit -os is preserved.
+		if ii.OperatingSystem == vangogh_integration.AnyOperatingSystem &&
+			vangogh_integration.CurrentOs() == vangogh_integration.Linux &&
+			strings.HasPrefix(steamAppInfoRecommendedRuntime(id, originData.AppInfoKv), "proton") {
+			ii.OperatingSystem = vangogh_integration.Windows
+		}
 	case data.EpicGamesOrigin:
 
 		var gameAssetsOs []vangogh_integration.OperatingSystem

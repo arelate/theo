@@ -79,7 +79,7 @@ func Prefix(id string, request *InstallInfo, mod, program, wineBinary string, et
 
 	if et.exe != "" {
 		et.title = filepath.Base(et.exe)
-		return osExec(id, vangogh_integration.Windows, et, rdx)
+		return osExec(id, ii, et, rdx)
 	}
 
 	if mod != "" {
@@ -106,14 +106,14 @@ func Prefix(id string, request *InstallInfo, mod, program, wineBinary string, et
 		et.title = program
 		et.exe = program
 
-		if err = osExec(id, vangogh_integration.Windows, et, rdx); err != nil {
+		if err = osExec(id, ii, et, rdx); err != nil {
 			return err
 		}
 
 	}
 
 	if wineBinary != "" {
-		if err = prefixInstallBinary(id, wineBinary, absPrefixDir, et, rdx); err != nil {
+		if err = prefixInstallBinary(id, ii, wineBinary, absPrefixDir, et, rdx); err != nil {
 			return err
 		}
 	}
@@ -121,7 +121,7 @@ func Prefix(id string, request *InstallInfo, mod, program, wineBinary string, et
 	return nil
 }
 
-func prefixInstallBinary(id string, wineBinary string, absPrefixDir string, et *execTask, rdx redux.Readable) error {
+func prefixInstallBinary(id string, ii *InstallInfo, wineBinary string, absPrefixDir string, et *execTask, rdx redux.Readable) error {
 
 	if !slices.Contains(wine_integration.WineBinariesCodes(), wineBinary) {
 		return errors.New("unknown WINE binary " + wineBinary)
@@ -172,7 +172,7 @@ func prefixInstallBinary(id string, wineBinary string, absPrefixDir string, et *
 		et.title = "extract: " + originalName
 
 		// extract to {prefix}/drive_c/DirectX
-		if err := osExec(id, vangogh_integration.Windows, et, rdx); err != nil {
+		if err := osExec(id, ii, et, rdx); err != nil {
 			return err
 		}
 
@@ -185,7 +185,7 @@ func prefixInstallBinary(id string, wineBinary string, absPrefixDir string, et *
 		// do nothing
 	}
 
-	return osExec(id, vangogh_integration.Windows, et, rdx)
+	return osExec(id, ii, et, rdx)
 }
 
 func prefixModRetina(id string, origin data.Origin, revert bool, rdx redux.Writeable, verbose, force bool) error {
