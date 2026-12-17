@@ -903,7 +903,7 @@ func vangoghGetGogApiProduct(id string, rdx redux.Writeable, force bool) (*gog_i
 	return &apiProduct, nil
 }
 
-func vangoghReduceGogDetails(id string, kvGogDetails kevlar.KeyValues, rdx redux.Writeable) error {
+func vangoghReduceGogDetails(id string, kvGogDetails *kevlar.Store, rdx redux.Writeable) error {
 
 	rcGogDetails, err := kvGogDetails.Get(id)
 	if err != nil {

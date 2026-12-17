@@ -45,7 +45,12 @@ func getProductType(id string, pt vangogh_integration.ProductType, rdx redux.Wri
 		return nil, err
 	}
 
-	if kvPt.Has(id) && !force {
+	has, err := kvPt.Has(id)
+	if err != nil {
+		return nil, err
+	}
+
+	if has && !force {
 
 		var rcLocal io.ReadCloser
 		rcLocal, err = kvPt.Get(id)
@@ -74,7 +79,7 @@ func getProductType(id string, pt vangogh_integration.ProductType, rdx redux.Wri
 	return kvPt.Get(id)
 }
 
-func fetchRemoteProductType(id string, pt vangogh_integration.ProductType, rdx redux.Readable, kvPt kevlar.KeyValues) error {
+func fetchRemoteProductType(id string, pt vangogh_integration.ProductType, rdx redux.Readable, kvPt *kevlar.Store) error {
 
 	frpta := nod.Begin(" fetching remote %s %s...", pt, id)
 	defer frpta.Done()
@@ -97,7 +102,7 @@ func fetchRemoteProductType(id string, pt vangogh_integration.ProductType, rdx r
 	return kvPt.Set(id, resp.Body)
 }
 
-func reduceProductType(id string, pt vangogh_integration.ProductType, rdx redux.Writeable, kvPt kevlar.KeyValues) error {
+func reduceProductType(id string, pt vangogh_integration.ProductType, rdx redux.Writeable, kvPt *kevlar.Store) error {
 
 	rpta := nod.Begin(" reducing %s...", pt)
 	defer rpta.Done()

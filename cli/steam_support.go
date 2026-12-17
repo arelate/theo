@@ -48,12 +48,17 @@ func steamGetAppInfoKv(steamAppId string, rdx redux.Writeable, force bool) (stea
 	return steam_vdf.ReadText(appInfoRc)
 }
 
-func steamFetchAppInfo(steamAppId string, kvSteamAppInfo kevlar.KeyValues, rdx redux.Writeable, force bool) error {
+func steamFetchAppInfo(steamAppId string, kvSteamAppInfo *kevlar.Store, rdx redux.Writeable, force bool) error {
 
 	scaia := nod.Begin(" getting Steam appinfo for %s...", steamAppId)
 	defer scaia.Done()
 
-	if kvSteamAppInfo.Has(steamAppId) && !force {
+	has, err := kvSteamAppInfo.Has(steamAppId)
+	if err != nil {
+		return err
+	}
+
+	if has && !force {
 		scaia.EndWithResult("read local")
 		return nil
 	}
