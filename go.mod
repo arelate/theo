@@ -10,7 +10,7 @@ require (
 	github.com/boggydigital/dolo v0.2.26
 	github.com/boggydigital/kevlar v0.7.3
 	github.com/boggydigital/nod v0.1.30
-	github.com/boggydigital/redux v0.1.14
+	github.com/boggydigital/redux v0.1.15
 )
 
 require (

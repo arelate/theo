@@ -44,6 +44,8 @@ github.com/boggydigital/redux v0.1.12 h1:NCZTKt1POxW1Fh9JWtneCFOOnfGtX0huMpgmNeu
 github.com/boggydigital/redux v0.1.12/go.mod h1:5TkhPsjyEaYQp0+NW2xfVnHfaFQY5HRhoqLZCFU5Lt0=
 github.com/boggydigital/redux v0.1.14 h1:0YpH3C9S8Eca7vHzZewsdOV8a7fQPZO1NmC//hnlul4=
 github.com/boggydigital/redux v0.1.14/go.mod h1:ufMBDn71wANJ1a+tiV0itayU+voTNwQgrLQ93huMneU=
+github.com/boggydigital/redux v0.1.15 h1:1Gp9SEENXdcxeEy1PPaAbf+gpYAPECqhCW1OkOjkQoo=
+github.com/boggydigital/redux v0.1.15/go.mod h1:oLnEy5ZU5OghQ1h//0RIP4rgFR54D2A1RMvel2I+OGI=
 github.com/boggydigital/testo v0.1.8 h1:NKuKLpWKn8gG3dYq8xNrFYHimxoCTdzLOs242q6jeQo=
 github.com/boggydigital/testo v0.1.8/go.mod h1:8JTO6UKeQPsHS82vbCH/3NLDfewmr/84vVQ6rNLdCas=
 github.com/boggydigital/wits v0.2.3 h1:Z0eB+QlIA18fJmblyV6ZJQ/swPYSFhOxfgMXOQz4/c8=
