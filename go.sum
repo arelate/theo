@@ -22,6 +22,8 @@ github.com/arelate/southern_light v0.5.51 h1:wyZ5PAun6zi2vo8Tw+VIwJD/YH6mpYbaYaf
 github.com/arelate/southern_light v0.5.51/go.mod h1:7GJyw7QJ6BwO76INQhf1+BOuZNpkeX1Psp2r5PCWfbk=
 github.com/arelate/southern_light v0.5.52 h1:1T4E/ukM45Uc0k4SY/+67yIr0+TXCktfH7NL/6DhBmM=
 github.com/arelate/southern_light v0.5.52/go.mod h1:7GJyw7QJ6BwO76INQhf1+BOuZNpkeX1Psp2r5PCWfbk=
+github.com/arelate/southern_light v0.5.53 h1:OvtjMKXqYyeWuYbunqMXZ7zbmhAR1z1AL/zUPLQC+hI=
+github.com/arelate/southern_light v0.5.53/go.mod h1:oDT/slZoxjOTArVZCE8wque8TpzS3ErMvjPwe3vXjsA=
 github.com/boggydigital/author v0.1.33 h1:Fm0g8/1dwe42M+VmTNDeNawgGWgYJFRjZJcWQll9udo=
 github.com/boggydigital/author v0.1.33/go.mod h1:Gf5oTibwNL5s7oc4T14aigmCy6ivJeHqkFeSvQUZGBY=
 github.com/boggydigital/camino v0.2.20 h1:RLGaHHMs4OtAqJtiar7Yw3Iu6zpa69tUGRMxZuZStLU=
