@@ -163,16 +163,10 @@ func linuxReveal(path string) error {
 	return cmd.Run()
 }
 
-func nixRunExecTask(et *execTask) error {
+func linuxExecTaskNative(et *execTask) error {
 
 	nreta := nod.Begin(" running %s...", et.title)
 	defer nreta.Done()
-
-	if vangogh_integration.CurrentOs() == vangogh_integration.MacOS &&
-		strings.HasSuffix(et.exe, appBundleExt) {
-		et.args = append([]string{et.exe, "--args"}, et.args...)
-		et.exe = "open"
-	}
 
 	cmd := exec.Command(et.exe, et.args...)
 	cmd.Dir = et.workDir

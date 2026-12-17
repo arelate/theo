@@ -418,11 +418,11 @@ func osExec(id string, ii *InstallInfo, et *execTask, rdx redux.Readable) error 
 
 	switch ii.OperatingSystem {
 	case vangogh_integration.MacOS:
-		return nixRunExecTask(et)
+		return macOsExecTaskNative(id, ii, et)
 	case vangogh_integration.Linux:
 		switch et.steamRuntime {
 		case "":
-			return nixRunExecTask(et)
+			return linuxExecTaskNative(et)
 		default:
 			return linuxSteamRuntimeNativeExecTask(id, ii, rdx, et)
 		}

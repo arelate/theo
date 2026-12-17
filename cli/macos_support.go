@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/arelate/southern_light/gog_integration"
 	"github.com/arelate/southern_light/vangogh_integration"
+	"github.com/arelate/theo/data"
 	"github.com/boggydigital/camino"
 	"github.com/boggydigital/nod"
 	"github.com/boggydigital/redux"
@@ -553,8 +556,167 @@ func macOsExecTaskGogGameInfo(absGogGameInfoPath string, gogGameInfo *gog_integr
 
 func macOsExecTaskBundleApp(absBundleAppPath string, et *execTask) (*execTask, error) {
 
-	et.exe = "open"
-	et.args = append([]string{absBundleAppPath}, et.args...)
+	et.exe = absBundleAppPath
 
 	return et, nil
+}
+
+// macOsIsAppBundle reports whether path looks like an app bundle: a .app path,
+// or a directory containing Contents/MacOS (covers extension-less bundles).
+func macOsIsAppBundle(path string) bool {
+
+	if strings.HasSuffix(path, appBundleExt) {
+		return true
+	}
+
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return false
+	}
+
+	if info, err := os.Stat(filepath.Join(path, "Contents", "MacOS")); err != nil || !info.IsDir() {
+		return false
+	}
+
+	return true
+}
+
+// macOsBundleExecutableName reads CFBundleExecutable from the bundle's Info.plist.
+// Returns "" when the key is missing or empty.
+func macOsBundleExecutableName(bundlePath string) (string, error) {
+
+	plistPath := filepath.Join(bundlePath, "Contents", "Info.plist")
+	if _, err := os.Stat(plistPath); err != nil {
+		return "", err
+	}
+
+	out, err := exec.Command("plutil", "-extract", "CFBundleExecutable", "raw", plistPath).Output()
+	if err != nil {
+		return "", err
+	}
+
+	name := strings.TrimSpace(string(out))
+	// A non-string CFBundleExecutable would come back as a JSON/XML blob.
+	if strings.HasPrefix(name, "<") || strings.HasPrefix(name, "{") || strings.HasPrefix(name, "[") {
+		return "", errors.New("CFBundleExecutable is not a string")
+	}
+
+	return name, nil
+}
+
+// macOsResolveBundleBinary resolves the executable inside an app bundle: CFBundleExecutable from Info.plist,
+// falling back to the bundle's own name. The binary must resolve inside the
+// bundle — subfolders OK, escapes (.. or symlinks) rejected.
+func macOsResolveBundleBinary(bundlePath string) (string, error) {
+
+	name, err := macOsBundleExecutableName(bundlePath)
+	if err != nil {
+		// Missing or unreadable Info.plist — fall back to the bundle's own name.
+		name = ""
+	}
+	if name == "" {
+		name = strings.TrimSuffix(filepath.Base(bundlePath), appBundleExt)
+	}
+	if name == "" {
+		return "", fmt.Errorf("cannot determine executable in bundle %s", bundlePath)
+	}
+
+	binaryPath := filepath.Join(bundlePath, "Contents", "MacOS", name)
+
+	// Resolve symlinks — the binary must stay inside the bundle.
+	realBinary, err := filepath.EvalSymlinks(binaryPath)
+	if err != nil {
+		return "", fmt.Errorf("bundle executable not found in %s", bundlePath)
+	}
+	realBundle, err := filepath.EvalSymlinks(bundlePath)
+	if err != nil {
+		return "", fmt.Errorf("bundle not found: %s", bundlePath)
+	}
+	if !strings.HasPrefix(realBinary, realBundle+string(os.PathSeparator)) {
+		return "", fmt.Errorf("bundle executable escapes the bundle: %s", binaryPath)
+	}
+
+	if info, err := os.Stat(realBinary); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("bundle executable not found in %s", bundlePath)
+	}
+
+	return binaryPath, nil
+}
+
+// isEnoexecError reports whether err is the ENOEXEC from a script without a shebang.
+func isEnoexecError(err error) bool {
+	return errors.Is(err, syscall.ENOEXEC) || strings.Contains(err.Error(), "exec format error")
+}
+
+// macOsExecTaskNative launches a macOS game natively:
+// the .app bundle resolves to the binary inside it, the game starts in "/" for
+// bundles, the exec bit self-heals for game-owned binaries, and scripts retry via /bin/sh.
+func macOsExecTaskNative(id string, ii *InstallInfo, et *execTask) error {
+
+	nreta := nod.Begin(" running %s...", et.title)
+	defer nreta.Done()
+
+	if et.exe == "" {
+		return errors.New("macOS native launch requires a game exe")
+	}
+
+	if macOsIsAppBundle(et.exe) {
+		binary, err := macOsResolveBundleBinary(et.exe)
+		if err != nil {
+			return err
+		}
+		et.exe = binary
+		// LaunchServices starts apps in "/" and Mac games locate their data
+		// through the bundle.
+		et.workDir = "/"
+	}
+
+	// Game-owned binary: self-heal the exec bit
+	info, err := os.Stat(et.exe)
+	if err != nil {
+		return fmt.Errorf("game executable not found: %s", et.exe)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		if err := os.Chmod(et.exe, info.Mode().Perm()|0o755); err != nil {
+			return fmt.Errorf("game binary is not executable and chmod failed: %s (%v)", et.exe, err)
+		}
+	}
+
+	// Environment: parent env, Steam identity for Steam games, then the launch options env (later wins).
+	envAssignments := map[string]string{}
+	if ii.Origin == data.SteamOrigin {
+		envAssignments["SteamAppId"] = id
+	}
+	for key, value := range decodeEnv(et.env) {
+		envAssignments[key] = value
+	}
+
+	env := map[string]string{}
+	for _, kv := range os.Environ() {
+		if key, value, ok := strings.Cut(kv, "="); ok {
+			env[key] = value
+		}
+	}
+	for key, value := range envAssignments {
+		env[key] = value
+	}
+
+	buildCmd := func(exe string, args []string) *exec.Cmd {
+		cmd := exec.Command(exe, args...)
+		if et.workDir != "" {
+			cmd.Dir = et.workDir
+		}
+		if et.verbose {
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+		}
+		cmd.Env = encodeEnv(env)
+		return cmd
+	}
+
+	err = buildCmd(et.exe, et.args).Run()
+	if err != nil && isEnoexecError(err) {
+		// Shebang-less script: retry via /bin/sh
+		err = buildCmd("/bin/sh", append([]string{et.exe}, et.args...)).Run()
+	}
+	return err
 }
