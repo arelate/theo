@@ -65,8 +65,8 @@ func RunHandler(u *url.URL) error {
 		task:            q.Get(vangogh_integration.UrlTaskParameter),
 		defaultLauncher: q.Has(vangogh_integration.UrlDefaultLauncherParameter),
 		egsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
-		steamRuntime:    q.Get("steam-runtime"),
-		noSteamRuntime:  q.Has("no-steam-runtime"),
+		steamRuntime:    q.Get(vangogh_integration.UrlSteamRuntimeParameter),
+		noSteamRuntime:  q.Has(vangogh_integration.UrlNoSteamRuntimeParameter),
 	}
 
 	if et.steamRuntime == "true" {
