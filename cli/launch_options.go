@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/arelate/southern_light/vangogh_integration"
@@ -159,9 +160,14 @@ func decodeEnv(env []string) map[string]string {
 }
 
 func encodeEnv(de map[string]string) []string {
+	keys := make([]string, 0, len(de))
+	for k := range de {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
 	ee := make([]string, 0, len(de))
-	for k, v := range de {
-		ee = append(ee, k+"="+v)
+	for _, k := range keys {
+		ee = append(ee, k+"="+de[k])
 	}
 	return ee
 }

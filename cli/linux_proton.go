@@ -53,12 +53,11 @@ func linuxProtonExecTask(id string, et *execTask) error {
 		return err
 	}
 
-	switch et.wrapper {
-	case "":
-		// do nothing
-	default:
+	// Wrapper: the game exe is passed to the wrapper as its first argument
+	if et.wrapper != "" {
+		gameExe := et.exe
 		et.exe = et.wrapper
-		et.args = append([]string{et.exe}, et.args...)
+		et.args = append([]string{gameExe}, et.args...)
 	}
 
 	umuCfg := &UmuConfig{

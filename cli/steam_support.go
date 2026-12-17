@@ -418,6 +418,10 @@ func steamGetExecTask(steamAppId string, ii *InstallInfo, originData *data.Origi
 
 	var err error
 
+	// The fresh execTask built by the launch configs discards the CLI-level
+	// run options, so keep them aside and restore them afterwards.
+	cli := *et
+
 	switch et.task {
 	case "":
 		et, err = steamDefaultTask(steamAppId, originData.AppInfoKv, ii, rdx)
@@ -429,6 +433,21 @@ func steamGetExecTask(steamAppId string, ii *InstallInfo, originData *data.Origi
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	et.args = cli.args
+	et.env = cli.env
+	et.wrapper = cli.wrapper
+	et.protonRuntime = cli.protonRuntime
+	et.steamProtonRuntime = cli.steamProtonRuntime
+	et.protonOptions = cli.protonOptions
+	et.steamRuntime = cli.steamRuntime
+	et.defaultLauncher = cli.defaultLauncher
+	et.egsAuthPassword = cli.egsAuthPassword
+	et.verbose = cli.verbose
+	et.clearArgs = cli.clearArgs
+	if cli.workDir != "" {
+		et.workDir = cli.workDir
 	}
 
 	return et, nil

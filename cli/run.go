@@ -29,6 +29,7 @@ type execTask struct {
 	steamProtonRuntime string
 	prefix             string
 	task               string
+	steamRuntime       bool
 	defaultLauncher    bool
 	egsAuthPassword    bool
 	verbose            bool
@@ -63,6 +64,7 @@ func RunHandler(u *url.URL) error {
 		task:            q.Get(vangogh_integration.UrlTaskParameter),
 		defaultLauncher: q.Has(vangogh_integration.UrlDefaultLauncherParameter),
 		egsAuthPassword: q.Has(vangogh_integration.UrlEgsAuthPassword),
+		steamRuntime:    q.Has("steam-runtime"),
 	}
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
@@ -124,6 +126,10 @@ func Run(id string, request *InstallInfo, et *execTask) error {
 		return err
 	}
 
+	if et.steamRuntime && ii.Origin != data.SteamOrigin {
+		return errors.New("steam-runtime is only supported for Steam origin games")
+	}
+
 	vangogh_integration.PrintParams([]string{id},
 		[]vangogh_integration.OperatingSystem{ii.OperatingSystem},
 		[]string{ii.LangCode},
@@ -148,7 +154,7 @@ func Run(id string, request *InstallInfo, et *execTask) error {
 		return err
 	}
 
-	if err = osExec(id, ii.OperatingSystem, et); err != nil {
+	if err = osExec(id, ii.OperatingSystem, et, rdx); err != nil {
 		return err
 	}
 
@@ -398,7 +404,7 @@ func osExecTaskDefaultLauncher(absDefaultLauncherPath string, operatingSystem va
 	return et, nil
 }
 
-func osExec(id string, operatingSystem vangogh_integration.OperatingSystem, et *execTask) error {
+func osExec(id string, operatingSystem vangogh_integration.OperatingSystem, et *execTask, rdx redux.Readable) error {
 
 	switch operatingSystem {
 	case vangogh_integration.MacOS:
@@ -411,6 +417,9 @@ func osExec(id string, operatingSystem vangogh_integration.OperatingSystem, et *
 		case vangogh_integration.MacOS:
 			return macOsWineExecTask(id, et)
 		case vangogh_integration.Linux:
+			if et.steamRuntime {
+				return linuxSteamRuntimeExecTask(id, operatingSystem, rdx, et)
+			}
 			return linuxProtonExecTask(id, et)
 		default:
 			return currentOs.ErrUnsupported()
