@@ -36,6 +36,8 @@ github.com/boggydigital/kevlar v0.6.13 h1:Xl4shLJVbxd/jRBktJFrqtm/J+I863yBfGy79h
 github.com/boggydigital/kevlar v0.6.13/go.mod h1:qGQojbgP9+XY2gy6rkBMtiRf2OqxE0M7TcXFofCFM60=
 github.com/boggydigital/kevlar v0.7.2 h1:VsdLtTU/pEIDlOfPYiXS9NeIwrR5x49uaLRNtGGmDsQ=
 github.com/boggydigital/kevlar v0.7.2/go.mod h1:IJYNebJBLHS+3G5kIg/zSvWJrKBdk4GpRV0+yDiLsUI=
+github.com/boggydigital/kevlar v0.7.3 h1:51EYsiV6+TTTozLMzNmGkCqmx5FrQtl4wm8JKAoYOmQ=
+github.com/boggydigital/kevlar v0.7.3/go.mod h1:IJYNebJBLHS+3G5kIg/zSvWJrKBdk4GpRV0+yDiLsUI=
 github.com/boggydigital/nod v0.1.30 h1:/u3FE04mfH5ka1VqoS6uutTmbYbvUaEHyDDJk96uB+k=
 github.com/boggydigital/nod v0.1.30/go.mod h1:bzsGsnXacX7YmctBeqpY0oEQeT1KHqcSNpBhLNbKhfA=
 github.com/boggydigital/redux v0.1.12 h1:NCZTKt1POxW1Fh9JWtneCFOOnfGtX0huMpgmNeuPnXU=
