@@ -437,7 +437,7 @@ func egsDownloadChunks(appName string, ii *InstallInfo, originData *data.OriginD
 	return nil
 }
 
-func egsGetExecTask(appName string, ii *InstallInfo, originData *data.OriginData, rdx redux.Writeable, et *execTask) (*execTask, error) {
+func egsGetExecTask(appName string, ii *InstallInfo, originData *data.OriginData, run *runOptions, rdx redux.Writeable) (*execTask, error) {
 
 	if err := rdx.MustHave(data.LaunchOptionsArgProperty); err != nil {
 		return nil, err
@@ -454,6 +454,9 @@ func egsGetExecTask(appName string, ii *InstallInfo, originData *data.OriginData
 	}
 
 	launchDir, launchFile := filepath.Split(originData.Manifest.Metadata.LaunchExe)
+
+	et := new(execTask)
+	copyCliFields(et, run)
 
 	et.title = launchFile
 	et.prefix = absPrefixDir

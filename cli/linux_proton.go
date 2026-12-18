@@ -2,11 +2,8 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/arelate/southern_light/vangogh_integration"
 	"github.com/arelate/southern_light/wine_integration"
@@ -23,49 +20,26 @@ const (
 	relSteamCompatibilityToolPath = "Steam/compatibilitytools.d"
 )
 
-func linuxProtonExecTask(id string, et *execTask) error {
+// osPrepareProton resolves the proton runtime and creates the umu config for a
+// Windows game on Linux. The umu-run binary is resolved in the exec point.
+func osPrepareProton(id string, et *execTask, run *runOptions, rdx redux.Readable) error {
 
-	lwra := nod.Begin(" running %s with Proton, please wait...", et.title)
-	defer lwra.Done()
-
-	if et.verbose && len(et.env) > 0 {
-		pea := nod.Begin(" env:")
-		pea.EndWithResult(strings.Join(et.env, " "))
-	}
-
-	if et.verbose && len(et.protonOptions) > 0 {
-		poa := nod.Begin(" proton:")
-		poa.EndWithResult(strings.Join(et.protonOptions, " "))
-	}
-
-	rdx, err := redux.NewReader(vangogh_integration.AbsReduxDir(), data.WineBinariesVersionsProperty)
+	absProtonPath, err := linuxProtonRuntimePath(run, rdx)
 	if err != nil {
 		return err
 	}
 
-	absUmuRunPath, err := data.UmuRunLatestReleasePath(rdx)
-	if err != nil {
-		return err
-	}
-
-	absProtonPath, err := linuxProtonRuntimePath(et, rdx)
-	if err != nil {
-		return err
-	}
+	et.protonPath = absProtonPath
 
 	// Wrapper: the game exe is passed to the wrapper as its first argument
-	if et.wrapper != "" {
-		gameExe := et.exe
-		et.exe = et.wrapper
-		et.args = append([]string{gameExe}, et.args...)
-	}
+	umuExePath, umuArgs := wrapperArgs(et)
 
 	umuCfg := &UmuConfig{
 		GogId:   id,
 		Prefix:  et.prefix,
 		Proton:  absProtonPath,
-		ExePath: et.exe,
-		Args:    et.args,
+		ExePath: umuExePath,
+		Args:    umuArgs,
 	}
 
 	absUmuConfigPath, err := createUmuConfig(umuCfg, rdx)
@@ -73,26 +47,11 @@ func linuxProtonExecTask(id string, et *execTask) error {
 		return err
 	}
 
-	cmd := exec.Command(absUmuRunPath, "--config", absUmuConfigPath)
+	et.umuConfigPath = absUmuConfigPath
 
-	if et.workDir != "" {
-		cmd.Dir = et.workDir
-	}
+	et.env = composeEnv(nil, et.env, run.protonOptions)
 
-	cmd.Env = append(os.Environ(), et.env...)
-
-	for _, option := range et.protonOptions {
-		if optionEnv, ok := wine_integration.ProtonOptionsEnv[option]; ok {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=1", optionEnv))
-		}
-	}
-
-	if et.verbose {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	}
-
-	return cmd.Run()
+	return nil
 }
 
 func linuxInitPrefix(absPrefixDir string, _ bool) error {
@@ -108,27 +67,27 @@ func linuxInitPrefix(absPrefixDir string, _ bool) error {
 	return nil
 }
 
-func linuxProtonRuntimePath(et *execTask, rdx redux.Readable) (string, error) {
+func linuxProtonRuntimePath(run *runOptions, rdx redux.Readable) (string, error) {
 
-	if et.steamProtonRuntime != "" {
+	if run.steamProtonRuntime != "" {
 
 		udhd, err := vangogh_integration.UserDataHomeDir()
 		if err != nil {
 			return "", err
 		}
 
-		absCompatibilityToolPath := filepath.Join(udhd, relSteamCompatibilityToolPath, wine_integration.SteamProtonDirectories[et.steamProtonRuntime])
+		absCompatibilityToolPath := filepath.Join(udhd, relSteamCompatibilityToolPath, wine_integration.SteamProtonDirectories[run.steamProtonRuntime])
 		if _, err = os.Stat(absCompatibilityToolPath); err == nil {
 			return absCompatibilityToolPath, nil
 		}
 
-		absSteamAppsCommonPath := filepath.Join(udhd, relSteamAppsCommonPath, wine_integration.SteamProtonDirectories[et.steamProtonRuntime])
+		absSteamAppsCommonPath := filepath.Join(udhd, relSteamAppsCommonPath, wine_integration.SteamProtonDirectories[run.steamProtonRuntime])
 		if _, err = os.Stat(absSteamAppsCommonPath); err == nil {
 			return absSteamAppsCommonPath, nil
 		}
 
 		return "", errors.New("steam proton runtime not found")
 	} else {
-		return data.ProtonLatestReleasePath(et.protonRuntime, rdx)
+		return data.ProtonLatestReleasePath(run.protonRuntime, rdx)
 	}
 }

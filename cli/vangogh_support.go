@@ -657,11 +657,17 @@ func vangoghRemoveProductDownloadLinks(id string,
 	return nil
 }
 
-func vangoghGetExecTask(id string, ii *InstallInfo, rdx redux.Readable, et *execTask) (*execTask, error) {
+func vangoghGetExecTask(id string, ii *InstallInfo, run *runOptions, rdx redux.Readable) (*execTask, error) {
 
 	var err error
 	if err = osConfirmRunnability(ii.OperatingSystem); err != nil {
 		return nil, err
+	}
+
+	et := new(execTask)
+	copyCliFields(et, run)
+	if run.workDir != "" {
+		et.workDir = run.workDir
 	}
 
 	if ii.OperatingSystem == vangogh_integration.Windows && vangogh_integration.CurrentOs() != vangogh_integration.Windows {
@@ -679,7 +685,7 @@ func vangoghGetExecTask(id string, ii *InstallInfo, rdx redux.Readable, et *exec
 	}
 
 	var absGogGameInfoPath string
-	switch et.defaultLauncher {
+	switch run.defaultLauncher {
 	case false:
 		absGogGameInfoPath, err = osFindGogGameInfo(id, ii, rdx)
 		if err != nil {
@@ -699,7 +705,7 @@ func vangoghGetExecTask(id string, ii *InstallInfo, rdx redux.Readable, et *exec
 			return nil, err
 		}
 	default:
-		if et, err = osExecTaskGogGameInfo(absGogGameInfoPath, ii.OperatingSystem, et); err != nil {
+		if et, err = osExecTaskGogGameInfo(absGogGameInfoPath, ii.OperatingSystem, run.task, et); err != nil {
 			return nil, err
 		}
 	}

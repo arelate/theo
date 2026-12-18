@@ -42,7 +42,7 @@ func PrefixHandler(u *url.URL) error {
 	})
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
-		et.env = strings.Split(q.Get(vangogh_integration.UrlEnvParameter), ",")
+		et.env = decodeEnv(strings.Split(q.Get(vangogh_integration.UrlEnvParameter), ","))
 	}
 
 	if q.Has(vangogh_integration.UrlArgParameter) {
@@ -79,18 +79,21 @@ func Prefix(id string, request *InstallInfo, mod, program, wineBinary string, et
 
 	if et.exe != "" {
 		et.title = filepath.Base(et.exe)
-		return osExec(id, ii, et, rdx)
+		if err = osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+			return err
+		}
+		return osExec(ii, et, rdx)
 	}
 
 	if mod != "" {
 
 		switch mod {
 		case prefixModEnableRetina:
-			if err = prefixModRetina(id, ii.Origin, false, rdx, et.verbose, ii.force); err != nil {
+			if err = prefixModRetina(id, ii, false, rdx, et.verbose, ii.force); err != nil {
 				return err
 			}
 		case prefixModDisableRetina:
-			if err = prefixModRetina(id, ii.Origin, true, rdx, et.verbose, ii.force); err != nil {
+			if err = prefixModRetina(id, ii, true, rdx, et.verbose, ii.force); err != nil {
 				return err
 			}
 		}
@@ -106,7 +109,10 @@ func Prefix(id string, request *InstallInfo, mod, program, wineBinary string, et
 		et.title = program
 		et.exe = program
 
-		if err = osExec(id, ii, et, rdx); err != nil {
+		if err = osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+			return err
+		}
+		if err = osExec(ii, et, rdx); err != nil {
 			return err
 		}
 
@@ -172,7 +178,10 @@ func prefixInstallBinary(id string, ii *InstallInfo, wineBinary string, absPrefi
 		et.title = "extract: " + originalName
 
 		// extract to {prefix}/drive_c/DirectX
-		if err := osExec(id, ii, et, rdx); err != nil {
+		if err := osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+			return err
+		}
+		if err := osExec(ii, et, rdx); err != nil {
 			return err
 		}
 
@@ -185,10 +194,13 @@ func prefixInstallBinary(id string, ii *InstallInfo, wineBinary string, absPrefi
 		// do nothing
 	}
 
-	return osExec(id, ii, et, rdx)
+	if err := osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+		return err
+	}
+	return osExec(ii, et, rdx)
 }
 
-func prefixModRetina(id string, origin data.Origin, revert bool, rdx redux.Writeable, verbose, force bool) error {
+func prefixModRetina(id string, ii *InstallInfo, revert bool, rdx redux.Writeable, verbose, force bool) error {
 
 	mpa := nod.Begin("modding retina in prefix for %s...", id)
 	defer mpa.Done()
@@ -198,7 +210,7 @@ func prefixModRetina(id string, origin data.Origin, revert bool, rdx redux.Write
 		return nil
 	}
 
-	absPrefixDir, err := data.AbsPrefixDir(id, origin, rdx)
+	absPrefixDir, err := data.AbsPrefixDir(id, ii.Origin, rdx)
 	if err != nil {
 		return err
 	}
@@ -229,14 +241,12 @@ func prefixModRetina(id string, origin data.Origin, revert bool, rdx redux.Write
 		verbose: verbose,
 	}
 
-	switch vangogh_integration.CurrentOs() {
-	case vangogh_integration.MacOS:
-		if err = macOsWineExecTask(id, et); err != nil {
-			return err
-		}
-	default:
-		// do nothing
-		return nil
+	if err = osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+		return err
+	}
+
+	if err = macOsExecTask(ii, et, rdx); err != nil {
+		return err
 	}
 	return nil
 }

@@ -92,21 +92,15 @@ func prefixRunInstallers(id string, ii *InstallInfo, localFilenames []string, rd
 				innoSetupNoRestartArg,
 				innoSetupCloseApplicationsArg,
 				innoSetupDirArg},
-			env:     ii.Env,
+			env:     decodeEnv(ii.Env),
 			verbose: ii.verbose,
 		}
 
-		switch vangogh_integration.CurrentOs() {
-		case vangogh_integration.MacOS:
-			if err = macOsWineExecTask(id, et); err != nil {
-				return err
-			}
-		case vangogh_integration.Linux:
-			if err = linuxProtonExecTask(id, et); err != nil {
-				return err
-			}
-		default:
-			return vangogh_integration.CurrentOs().ErrUnsupported()
+		if err = osPrepareExecTask(id, ii, et, nil, new(runOptions), rdx); err != nil {
+			return err
+		}
+		if err = osExec(ii, et, rdx); err != nil {
+			return err
 		}
 	}
 

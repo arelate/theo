@@ -45,7 +45,7 @@ func LaunchOptionsHandler(u *url.URL) error {
 	})
 
 	if q.Has(vangogh_integration.UrlEnvParameter) {
-		et.env = strings.Split(q.Get(vangogh_integration.UrlEnvParameter), ",")
+		et.env = decodeEnv(strings.Split(q.Get(vangogh_integration.UrlEnvParameter), ","))
 	}
 
 	if q.Has(vangogh_integration.UrlArgParameter) {
@@ -130,9 +130,9 @@ func LaunchOptions(id string, request *InstallInfo, et *execTask, reset bool) er
 		var newEnvs []string
 
 		if curEnv, ok := rdx.GetAllValues(data.LaunchOptionsEnvProperty, appOsLangCode); ok {
-			newEnvs = mergeEnv(curEnv, et.env)
+			newEnvs = mergeEnv(curEnv, encodeEnv(et.env))
 		} else {
-			newEnvs = et.env
+			newEnvs = encodeEnv(et.env)
 		}
 
 		if err = rdx.ReplaceValues(data.LaunchOptionsEnvProperty, appOsLangCode, newEnvs...); err != nil {

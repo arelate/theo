@@ -469,50 +469,27 @@ func steamDownloadData(steamAppId string, ii *InstallInfo, originData *data.Orig
 	return steamUpdateApp(steamAppId, ii.OperatingSystem, rdx, ii.OptionalDownloadableContent...)
 }
 
-func steamGetExecTask(steamAppId string, ii *InstallInfo, originData *data.OriginData, rdx redux.Readable, et *execTask) (*execTask, error) {
+func steamGetExecTask(steamAppId string, ii *InstallInfo, originData *data.OriginData, run *runOptions, rdx redux.Readable) (*execTask, error) {
 
 	var err error
+	var et *execTask
 
-	// The fresh execTask built by the launch configs discards the CLI-level
-	// run options, so keep them aside and restore them afterwards.
-	cli := *et
-
-	switch et.task {
+	switch run.task {
 	case "":
 		et, err = steamDefaultTask(steamAppId, originData.AppInfoKv, ii, rdx)
 		if err != nil {
 			return nil, err
 		}
 	default:
-		et, err = steamNamedTask(steamAppId, et.task, originData.AppInfoKv, ii, rdx)
+		et, err = steamNamedTask(steamAppId, run.task, originData.AppInfoKv, ii, rdx)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	et.args = cli.args
-	et.env = cli.env
-	et.wrapper = cli.wrapper
-	et.protonRuntime = cli.protonRuntime
-	et.steamProtonRuntime = cli.steamProtonRuntime
-	et.protonOptions = cli.protonOptions
-	et.steamRuntime = cli.steamRuntime
-	et.defaultLauncher = cli.defaultLauncher
-	et.egsAuthPassword = cli.egsAuthPassword
-	et.verbose = cli.verbose
-	et.clearArgs = cli.clearArgs
-	if cli.workDir != "" {
-		et.workDir = cli.workDir
-	}
-
-	// Native Linux games auto-resolve their SteamRT runtime from the appinfo's
-	// app_mappings — Steam maps these games to SteamRT even when the compatibility
-	// section says "native". An explicit -steam-runtime flag wins; -no-steam-runtime
-	// disables SteamRT entirely.
-	if cli.noSteamRuntime {
-		et.steamRuntime = ""
-	} else if ii.OperatingSystem == vangogh_integration.Linux && cli.steamRuntime == "" {
-		et.steamRuntime = steamAppInfoLinuxRuntime(steamAppId, originData.AppInfoKv)
+	copyCliFields(et, run)
+	if run.workDir != "" {
+		et.workDir = run.workDir
 	}
 
 	return et, nil

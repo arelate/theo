@@ -163,23 +163,89 @@ func linuxReveal(path string) error {
 	return cmd.Run()
 }
 
-func linuxExecTaskNative(et *execTask) error {
+// linuxExecTask launches a game on Linux: native, SteamRT (native or Windows),
+// or plain Proton (Windows game).
+func linuxExecTask(ii *InstallInfo, et *execTask, rdx redux.Readable) error {
 
-	nreta := nod.Begin(" running %s...", et.title)
-	defer nreta.Done()
+	start := nod.Begin(progressFlavor(ii, et), et.title)
+	defer start.Done()
 
-	cmd := exec.Command(et.exe, et.args...)
-	cmd.Dir = et.workDir
+	debugPrint(et)
 
+	if et.steamRt != nil {
+
+		if et.exe == "" {
+			return errors.New("steam runtime launch requires a game exe")
+		}
+
+		// SteamRT: native or Windows (Proton + SteamRT)
+		program, args := wrapperArgs(et)
+
+		srtArgs := []string{"--verb=waitforexitandrun", "--"}
+		if ii.OperatingSystem == vangogh_integration.Windows {
+			srtArgs = append(srtArgs, filepath.Join(et.protonPath, "proton"), "waitforexitandrun")
+		}
+		srtArgs = append(srtArgs, program)
+		srtArgs = append(srtArgs, args...)
+
+		cmd := exec.Command(et.steamRt.absEntryPoint, srtArgs...)
+		if et.workDir != "" {
+			cmd.Dir = et.workDir
+		}
+		cmd.Env = encodeEnv(et.env)
+
+		if ii.OperatingSystem == vangogh_integration.Windows {
+			// stdout goes to the terminal in verbose mode and is discarded otherwise.
+			// stderr goes to the wine log
+			logFile, err := os.OpenFile(et.wineLogPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+			if err != nil {
+				cmd.Stderr = os.Stderr
+			} else {
+				defer logFile.Close()
+				cmd.Stderr = logFile
+			}
+			if et.verbose {
+				cmd.Stdout = os.Stdout
+			}
+		} else if et.verbose {
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+		}
+
+		return cmd.Run()
+	}
+
+	// Plain Proton: Windows game on Linux via umu
+	if ii.OperatingSystem == vangogh_integration.Windows {
+		absUmuRunPath, err := data.UmuRunLatestReleasePath(rdx)
+		if err != nil {
+			return err
+		}
+
+		cmd := exec.Command(absUmuRunPath, "--config", et.umuConfigPath)
+		if et.workDir != "" {
+			cmd.Dir = et.workDir
+		}
+		cmd.Env = encodeEnv(et.env)
+		if et.verbose {
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+		}
+		return cmd.Run()
+	}
+
+	// Native Linux
+	program, args := wrapperArgs(et)
+
+	cmd := exec.Command(program, args...)
+	if et.workDir != "" {
+		cmd.Dir = et.workDir
+	}
+	cmd.Env = encodeEnv(et.env)
 	if et.verbose {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 	}
-
-	for _, e := range et.env {
-		cmd.Env = append(cmd.Env, e)
-	}
-
 	return cmd.Run()
 }
 
@@ -278,9 +344,9 @@ func linuxFindGogGameInfo(id string, ii *InstallInfo, rdx redux.Readable) (strin
 	}
 }
 
-func linuxExecTaskGogGameInfo(absGogGameInfoPath string, gogGameInfo *gog_integration.GogGameInfo, et *execTask) (*execTask, error) {
+func linuxExecTaskGogGameInfo(absGogGameInfoPath string, gogGameInfo *gog_integration.GogGameInfo, task string, et *execTask) (*execTask, error) {
 
-	pt, err := gogGameInfo.GetPlayTask(et.task)
+	pt, err := gogGameInfo.GetPlayTask(task)
 	if err != nil {
 		return nil, err
 	}

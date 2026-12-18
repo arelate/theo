@@ -14,7 +14,6 @@ import (
 
 	"github.com/arelate/southern_light/gog_integration"
 	"github.com/arelate/southern_light/vangogh_integration"
-	"github.com/arelate/theo/data"
 	"github.com/boggydigital/camino"
 	"github.com/boggydigital/nod"
 	"github.com/boggydigital/redux"
@@ -525,9 +524,9 @@ func macOsFindBundleApp(id string, ii *InstallInfo, rdx redux.Readable) (string,
 	return "", ErrNoMacOsAppBundle
 }
 
-func macOsExecTaskGogGameInfo(absGogGameInfoPath string, gogGameInfo *gog_integration.GogGameInfo, et *execTask) (*execTask, error) {
+func macOsExecTaskGogGameInfo(absGogGameInfoPath string, gogGameInfo *gog_integration.GogGameInfo, task string, et *execTask) (*execTask, error) {
 
-	pt, err := gogGameInfo.GetPlayTask(et.task)
+	pt, err := gogGameInfo.GetPlayTask(task)
 	if err != nil {
 		return nil, err
 	}
@@ -647,14 +646,54 @@ func isEnoexecError(err error) bool {
 	return errors.Is(err, syscall.ENOEXEC) || strings.Contains(err.Error(), "exec format error")
 }
 
-// macOsExecTaskNative launches a macOS game natively:
-// the .app bundle resolves to the binary inside it, the game starts in "/" for
-// bundles, the exec bit self-heals for game-owned binaries, and scripts retry via /bin/sh.
-func macOsExecTaskNative(id string, ii *InstallInfo, et *execTask) error {
+// macOsExecTask launches a game on macOS: the Windows game runs under CrossOver,
+// the native game runs directly. The .app bundle resolves to the binary inside it,
+// the game starts in "/" for bundles, the exec bit self-heals for game-owned
+// binaries, and scripts retry via /bin/sh.
+func macOsExecTask(ii *InstallInfo, et *execTask, rdx redux.Readable) error {
 
-	nreta := nod.Begin(" running %s...", et.title)
-	defer nreta.Done()
+	start := nod.Begin(progressFlavor(ii, et), et.title)
+	defer start.Done()
 
+	debugPrint(et)
+
+	// Windows game: CrossOver (wine)
+	if ii.OperatingSystem == vangogh_integration.Windows {
+
+		absCxBinDir, err := macOsGetAbsCxBinDir(rdx)
+		if err != nil {
+			return err
+		}
+
+		absWineBinPath := filepath.Join(absCxBinDir, relWineFilename)
+
+		var wineArgs []string
+		if strings.HasSuffix(et.exe, ".lnk") {
+			wineArgs = []string{"--start", et.exe}
+		} else if et.wrapper != "" {
+			wineArgs = []string{et.wrapper, et.exe}
+		} else {
+			wineArgs = []string{et.exe}
+		}
+		wineArgs = append(wineArgs, et.args...)
+		wineArgs = append([]string{"--bottle", et.prefix}, wineArgs...)
+		if et.workDir != "" {
+			wineArgs = append([]string{"--workdir", et.workDir}, wineArgs...)
+		}
+
+		cmd := exec.Command(absWineBinPath, wineArgs...)
+		if et.workDir != "" {
+			cmd.Dir = et.workDir
+		}
+		cmd.Env = encodeEnv(et.env)
+		if et.verbose {
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+		}
+		return cmd.Run()
+	}
+
+	// Native macOS
 	if et.exe == "" {
 		return errors.New("macOS native launch requires a game exe")
 	}
@@ -681,27 +720,10 @@ func macOsExecTaskNative(id string, ii *InstallInfo, et *execTask) error {
 		}
 	}
 
-	// Environment: parent env, Steam identity for Steam games, then the launch options env (later wins).
-	envAssignments := map[string]string{}
-	if ii.Origin == data.SteamOrigin {
-		envAssignments["SteamAppId"] = id
-	}
-	for key, value := range decodeEnv(et.env) {
-		envAssignments[key] = value
-	}
+	program, args := wrapperArgs(et)
 
-	env := map[string]string{}
-	for _, kv := range os.Environ() {
-		if key, value, ok := strings.Cut(kv, "="); ok {
-			env[key] = value
-		}
-	}
-	for key, value := range envAssignments {
-		env[key] = value
-	}
-
-	buildCmd := func(exe string, args []string) *exec.Cmd {
-		cmd := exec.Command(exe, args...)
+	buildCmd := func(exe string, cmdArgs []string) *exec.Cmd {
+		cmd := exec.Command(exe, cmdArgs...)
 		if et.workDir != "" {
 			cmd.Dir = et.workDir
 		}
@@ -709,14 +731,14 @@ func macOsExecTaskNative(id string, ii *InstallInfo, et *execTask) error {
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
 		}
-		cmd.Env = encodeEnv(env)
+		cmd.Env = encodeEnv(et.env)
 		return cmd
 	}
 
-	err = buildCmd(et.exe, et.args).Run()
+	err = buildCmd(program, args).Run()
 	if err != nil && isEnoexecError(err) {
 		// Shebang-less script: retry via /bin/sh
-		err = buildCmd("/bin/sh", append([]string{et.exe}, et.args...)).Run()
+		err = buildCmd("/bin/sh", append([]string{program}, args...)).Run()
 	}
 	return err
 }

@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/arelate/southern_light/vangogh_integration"
 	"github.com/arelate/southern_light/wine_integration"
@@ -30,72 +29,6 @@ func macOsInitPrefix(absPrefixDir string, verbose bool) error {
 	defer mipa.Done()
 
 	return macOsCreateCxBottle(absPrefixDir, defaultCxBottleTemplate, verbose)
-}
-
-func macOsWineExecTask(id string, et *execTask) error {
-
-	mwra := nod.Begin(" running %s with WINE, please wait...", et.title)
-	defer mwra.Done()
-
-	if et.verbose && et.wrapper != "" {
-		pwa := nod.Begin(" wrapper:")
-		pwa.EndWithResult(et.wrapper)
-	}
-
-	if et.verbose {
-		pea := nod.Begin(" exe:")
-		pea.EndWithResult(et.exe)
-	}
-
-	if et.verbose && len(et.args) > 0 {
-		paa := nod.Begin(" arg:")
-		paa.EndWithResult(strings.Join(et.args, " "))
-	}
-
-	if et.verbose && len(et.env) > 0 {
-		pea := nod.Begin(" env:")
-		pea.EndWithResult(strings.Join(et.env, " "))
-	}
-
-	absCxBinDir, err := macOsGetAbsCxBinDir(nil)
-	if err != nil {
-		return err
-	}
-
-	absWineBinPath := filepath.Join(absCxBinDir, relWineFilename)
-
-	if strings.HasSuffix(et.exe, ".lnk") {
-		et.args = append([]string{"--start", et.exe}, et.args...)
-	} else {
-
-		switch et.wrapper {
-		case "":
-			et.args = append([]string{et.exe}, et.args...)
-		default:
-			et.args = append([]string{et.wrapper, et.exe}, et.args...)
-		}
-	}
-
-	et.args = append([]string{"--bottle", et.prefix}, et.args...)
-
-	if et.workDir != "" {
-		et.args = append([]string{"--workdir", et.workDir}, et.args...)
-	}
-
-	cmd := exec.Command(absWineBinPath, et.args...)
-
-	if et.workDir != "" {
-		cmd.Dir = et.workDir
-	}
-
-	cmd.Env = et.env
-
-	if et.verbose {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	}
-
-	return cmd.Run()
 }
 
 func macOsGetAbsCxBinDir(rdx redux.Readable) (string, error) {

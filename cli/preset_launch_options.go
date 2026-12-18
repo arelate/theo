@@ -55,8 +55,8 @@ func PresetLaunchOptions(id string, request *InstallInfo, rdx redux.Writeable) e
 		return err
 	}
 
-	et := new(execTask)
-	if et, err = originGetExecTask(id, ii, originData, et, rdx); err != nil {
+	et, err := originGetExecTask(id, ii, originData, new(runOptions), rdx)
+	if err != nil {
 		return err
 	}
 

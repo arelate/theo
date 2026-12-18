@@ -15,10 +15,8 @@ import (
 	"github.com/arelate/southern_light/steam_integration"
 	"github.com/arelate/southern_light/steam_vdf"
 	"github.com/arelate/southern_light/vangogh_integration"
-	"github.com/arelate/southern_light/wine_integration"
 	"github.com/arelate/theo/data"
 	"github.com/boggydigital/camino"
-	"github.com/boggydigital/nod"
 	"github.com/boggydigital/redux"
 )
 
@@ -72,19 +70,9 @@ func steamRuntimeEntrypoint(absRuntimeDir string) (string, error) {
 	return absRuntimeEntryPoint, nil
 }
 
-// SteamRT launch:
-//
-//	<RT>/_v2-entry-point --verb=waitforexitandrun -- <proton> waitforexitandrun <exe> [args...]
-//
-// the game process blocks until it exits.
-func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.OperatingSystem, rdx redux.Readable, et *execTask) error {
-
-	srra := nod.Begin(" running %s with SteamRT, please wait...", et.title)
-	defer srra.Done()
-
-	if et.exe == "" {
-		return errors.New("steam runtime launch requires a game exe")
-	}
+// osPrepareSteamRt resolves the SteamRT runtime and prepares the launch for a
+// Linux game (native or Windows). The exec point runs the resolved runtime.
+func osPrepareSteamRt(id string, ii *InstallInfo, et *execTask, run *runOptions, version string, rdx redux.Readable) error {
 
 	// Steam root: ~/.local/share/Steam
 	udhd, err := vangogh_integration.UserDataHomeDir()
@@ -94,7 +82,7 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	absSteamRoot := filepath.Join(udhd, "Steam")
 
 	// Resolve the requested runtime version
-	appId, dirName, err := steamRuntimeResolve(et.steamRuntime)
+	appId, dirName, err := steamRuntimeResolve(version)
 	if err != nil {
 		return err
 	}
@@ -110,13 +98,26 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 		return err
 	}
 
-	// Proton, same resolution as the normal Proton path
-	protonRdx, err := redux.NewReader(vangogh_integration.AbsReduxDir(), data.WineBinariesVersionsProperty)
-	if err != nil {
-		return err
+	et.steamRt = &steamRuntime{
+		version:       version,
+		appId:         appId,
+		absEntryPoint: absRuntimeEntryPoint,
 	}
 
-	absProtonPath, err := linuxProtonRuntimePath(et, protonRdx)
+	if ii.OperatingSystem == vangogh_integration.Windows {
+		return osPrepareSteamRtWindows(id, ii, et, run, rdx, absSteamRoot, absRuntimeDir)
+	}
+
+	return osPrepareSteamRtNative(id, ii, et, rdx, absSteamRoot, absRuntimeDir)
+}
+
+// osPrepareSteamRtWindows prepares a Windows game for SteamRT + Proton:
+// proton resolution, manifest validation, Steam identity, shader cache, wine log,
+// and the composed environment.
+func osPrepareSteamRtWindows(id string, ii *InstallInfo, et *execTask, run *runOptions, rdx redux.Readable, absSteamRoot, absRuntimeDir string) error {
+
+	// Proton, same resolution as the normal Proton path
+	absProtonPath, err := linuxProtonRuntimePath(run, rdx)
 	if err != nil {
 		return err
 	}
@@ -127,9 +128,11 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	}
 
 	// Proton must require the same runtime as the game (require_tool_appid)
-	if err = linuxValidateProtonToolManifest(absProtonPath, appId); err != nil {
+	if err = linuxValidateProtonToolManifest(absProtonPath, et.steamRt.appId); err != nil {
 		return err
 	}
+
+	et.protonPath = absProtonPath
 
 	steamAccountName, steamID, err := steam_integration.GetSteamAccountNameId(absSteamRoot)
 	if err != nil {
@@ -155,7 +158,6 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 	}
 
 	// Wine log
-
 	absWineLogPath := filepath.Join(
 		camino.GetAbs(vangogh_integration.Logs),
 		fmt.Sprintf("wine_%s.log", id))
@@ -163,22 +165,17 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 		return err
 	}
 
+	et.wineLogPath = absWineLogPath
+
 	// The app's install dir
-	absInstallDir, err := data.AbsSteamAppInstallDir(id, operatingSystem, rdx)
+	absInstallDir, err := data.AbsSteamAppInstallDir(id, ii.OperatingSystem, rdx)
 	if err != nil {
 		return err
 	}
 
-	// Wrapper: the game exe is passed to the wrapper as its first argument
-	gameExe := et.exe
-	if et.wrapper != "" {
-		et.exe = et.wrapper
-		et.args = append([]string{gameExe}, et.args...)
-	}
-
 	// Compose the game environment into a map: identity and compat paths, the
 	// driver shader cache (process values win), Wine, then the launch options
-	// env and proton options (later wins).et.env is the existing execTask
+	// env and proton options (later wins). et.env is the existing execTask
 	// transport for the launch options env.
 	envAssignments := map[string]string{
 		"SteamAppId":                       id,
@@ -214,124 +211,25 @@ func linuxSteamRuntimeExecTask(id string, operatingSystem vangogh_integration.Op
 			envAssignments[key] = value
 		}
 	}
-	// Launch options env (wins over the defaults)
-	for _, kv := range et.env {
-		if key, value, ok := strings.Cut(kv, "="); ok {
-			envAssignments[key] = value
-		}
-	}
-	// Proton options (win over everything, like the normal Proton path)
-	for _, option := range et.protonOptions {
-		if optionEnv, ok := wine_integration.ProtonOptionsEnv[option]; ok {
-			envAssignments[optionEnv] = "1"
-		}
-	}
 
-	env := steamRuntimeEnv(envAssignments)
-
-	if et.verbose {
-		if et.wrapper != "" {
-			pea := nod.Begin(" wrapper:")
-			pea.EndWithResult(et.wrapper)
-		}
-		pea := nod.Begin(" exe:")
-		pea.EndWithResult(gameExe)
-		if len(et.args) > 0 {
-			paa := nod.Begin(" arg:")
-			paa.EndWithResult(strings.Join(et.args, " "))
-		}
-		if len(envAssignments) > 0 {
-			pea = nod.Begin(" env:")
-			pea.EndWithResult(strings.Join(encodeEnv(envAssignments), " "))
-		}
-	}
+	et.env = composeEnv(envAssignments, et.env, run.protonOptions)
 
 	// Replay Vulkan pipelines before launch, like Steam does.
 	// Fail-safe: any problem is logged and the game launches anyway.
-	steamRuntimePrecacheShaders(absShaderCacheDir, absSteamRoot, env, et.verbose)
+	steamRuntimePrecacheShaders(absShaderCacheDir, absSteamRoot, et.env, et.verbose)
 
-	srtArgs := []string{
-		"--verb=waitforexitandrun",
-		"--",
-		filepath.Join(absProtonPath, "proton"),
-		"waitforexitandrun",
-		et.exe}
-	srtArgs = append(srtArgs, et.args...)
-
-	cmd := exec.Command(absRuntimeEntryPoint, srtArgs...)
-
-	if et.workDir != "" {
-		cmd.Dir = et.workDir
-	}
-
-	cmd.Env = encodeEnv(env)
-
-	// stdout goes to the terminal in verbose mode and is discarded otherwise.
-	logFile, err := os.OpenFile(absWineLogPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		cmd.Stderr = os.Stderr
-	} else {
-		defer logFile.Close()
-		cmd.Stderr = logFile
-	}
-
-	if et.verbose {
-		cmd.Stdout = os.Stdout
-	}
-
-	return cmd.Run()
+	return nil
 }
 
-// linuxSteamRuntimeNativeExecTask runs a native Linux game through the SteamRT container:
-//
-//	<RT>/_v2-entry-point --verb=waitforexitandrun -- <exe> [args...]
-//
-// the game process blocks until it exits.
-func linuxSteamRuntimeNativeExecTask(id string, ii *InstallInfo, rdx redux.Readable, et *execTask) error {
-
-	srra := nod.Begin(" running %s with SteamRT, please wait...", et.title)
-	defer srra.Done()
-
-	if et.exe == "" {
-		return errors.New("steam runtime launch requires a game exe")
-	}
-
-	// Steam root: ~/.local/share/Steam
-	udhd, err := vangogh_integration.UserDataHomeDir()
-	if err != nil {
-		return err
-	}
-	absSteamRoot := filepath.Join(udhd, "Steam")
-
-	// Resolve the requested runtime version
-	_, dirName, err := steamRuntimeResolve(et.steamRuntime)
-	if err != nil {
-		return err
-	}
-
-	// The runtime must be present in the Steam installation
-	absRuntimeDir, err := steamRuntimeRuntimeDir(absSteamRoot, dirName)
-	if err != nil {
-		return err
-	}
-
-	absRuntimeEntryPoint, err := steamRuntimeEntrypoint(absRuntimeDir)
-	if err != nil {
-		return err
-	}
+// osPrepareSteamRtNative prepares a native Linux game for SteamRT:
+// Steam compat paths and the composed environment.
+func osPrepareSteamRtNative(id string, ii *InstallInfo, et *execTask, rdx redux.Readable, absSteamRoot, absRuntimeDir string) error {
 
 	// The app's install dir, STEAM_COMPAT_INSTALL_PATH (best-effort)
 	absInstallDir, err := originOsInstalledPath(id, ii, rdx)
 	if err != nil {
 		fmt.Printf(" warning: could not locate the install dir (%v), launching without it\n", err)
 		absInstallDir = ""
-	}
-
-	// Wrapper: the game exe is passed to the wrapper as its first argument
-	gameExe := et.exe
-	if et.wrapper != "" {
-		et.exe = et.wrapper
-		et.args = append([]string{gameExe}, et.args...)
 	}
 
 	// Compose the game environment into a map: Steam compat paths,
@@ -347,49 +245,10 @@ func linuxSteamRuntimeNativeExecTask(id string, ii *InstallInfo, rdx redux.Reada
 	if absInstallDir != "" {
 		envAssignments["STEAM_COMPAT_INSTALL_PATH"] = absInstallDir
 	}
-	// Launch options env (wins over the defaults)
-	for _, kv := range et.env {
-		if key, value, ok := strings.Cut(kv, "="); ok {
-			envAssignments[key] = value
-		}
-	}
 
-	env := steamRuntimeEnv(envAssignments)
+	et.env = composeEnv(envAssignments, et.env, nil)
 
-	if et.verbose {
-		if et.wrapper != "" {
-			pea := nod.Begin(" wrapper:")
-			pea.EndWithResult(et.wrapper)
-		}
-		pea := nod.Begin(" exe:")
-		pea.EndWithResult(gameExe)
-		if len(et.args) > 0 {
-			paa := nod.Begin(" arg:")
-			paa.EndWithResult(strings.Join(et.args, " "))
-		}
-		if len(envAssignments) > 0 {
-			pea = nod.Begin(" env:")
-			pea.EndWithResult(strings.Join(encodeEnv(envAssignments), " "))
-		}
-	}
-
-	args := []string{"--verb=waitforexitandrun", "--", et.exe}
-	args = append(args, et.args...)
-
-	cmd := exec.Command(absRuntimeEntryPoint, args...)
-
-	if et.workDir != "" {
-		cmd.Dir = et.workDir
-	}
-
-	cmd.Env = encodeEnv(env)
-
-	if et.verbose {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	}
-
-	return cmd.Run()
+	return nil
 }
 
 func linuxProtonBinaryPath(absProtonPath string) (string, error) {
@@ -440,53 +299,6 @@ func linuxValidateProtonToolManifest(absProtonPath, expectedAppId string) error 
 	}
 
 	return nil
-}
-
-// steamRuntimeEnv composes the game environment: the process environment,
-// overridden by the given assignments.
-func steamRuntimeEnv(assignments map[string]string) map[string]string {
-
-	env := make(map[string]string)
-
-	// base environment
-	for _, kv := range os.Environ() {
-		if key, value, ok := strings.Cut(kv, "="); ok {
-			env[key] = value
-		}
-	}
-
-	for key, value := range assignments {
-		env[key] = value
-	}
-
-	// steam_api / steamclient / lsteamclient must not be overridden
-	filterSteamOverrides(env)
-
-	return env
-}
-
-func filterSteamOverrides(env map[string]string) {
-
-	raw, ok := env["WINEDLLOVERRIDES"]
-	if !ok {
-		return
-	}
-
-	kept := make([]string, 0, 4)
-	for _, entry := range strings.Split(raw, ",") {
-		dll, _, _ := strings.Cut(entry, "=")
-		dll = strings.ToLower(strings.TrimSpace(dll))
-		if dll == "steam_api" || dll == "steamclient" || dll == "lsteamclient" {
-			continue
-		}
-		kept = append(kept, entry)
-	}
-
-	if len(kept) == 0 {
-		delete(env, "WINEDLLOVERRIDES")
-	} else {
-		env["WINEDLLOVERRIDES"] = strings.Join(kept, ",")
-	}
 }
 
 // steamRuntimePrecacheShaders replays the game's Vulkan pipeline databases
